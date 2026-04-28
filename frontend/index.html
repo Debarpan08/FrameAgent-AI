@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FrameAgent — Agents that See</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050507; --bg2: #0c0c10; --bg3: #111116;
+    --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.13);
+    --accent: #c8f84a; --accent2: #a8e63a;
+    --text: #f0efe8; --muted: rgba(240,239,232,0.45); --muted2: rgba(240,239,232,0.22);
+    --red: #ff4d3d; --blue: #4d9eff;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; overflow-x: hidden; cursor: none; }
+  #cursor { position: fixed; width: 12px; height: 12px; background: var(--accent); border-radius: 50%; pointer-events: none; z-index: 9999; transform: translate(-50%,-50%); transition: width .2s,height .2s,background .2s; mix-blend-mode: difference; }
+  #cursor-ring { position: fixed; width: 36px; height: 36px; border: 1px solid rgba(200,248,74,.5); border-radius: 50%; pointer-events: none; z-index: 9998; transform: translate(-50%,-50%); transition: width .35s ease,height .35s ease,border-color .2s; }
+  body.hovering #cursor { width: 20px; height: 20px; }
+  body.hovering #cursor-ring { width: 56px; height: 56px; border-color: var(--accent); }
+  body::before { content:''; position:fixed; inset:0; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E"); pointer-events:none; z-index:9990; opacity:.35; }
+  .aurora { position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden; }
+  .aurora-blob { position:absolute; border-radius:50%; filter:blur(120px); opacity:.12; animation:drift 18s ease-in-out infinite alternate; }
+  .aurora-blob:nth-child(1) { width:700px;height:700px;background:#c8f84a;top:-200px;left:-200px; }
+  .aurora-blob:nth-child(2) { width:500px;height:500px;background:#4d9eff;bottom:-100px;right:-100px;animation-delay:-6s; }
+  .aurora-blob:nth-child(3) { width:400px;height:400px;background:#ff4d3d;top:50%;left:50%;transform:translate(-50%,-50%);animation-delay:-12s; }
+  @keyframes drift { 0%{transform:translate(0,0) scale(1)} 50%{transform:translate(40px,-30px) scale(1.08)} 100%{transform:translate(-20px,50px) scale(.95)} }
+  #cursor-glow { position:fixed;width:400px;height:400px;background:radial-gradient(circle,rgba(200,248,74,.06) 0%,transparent 70%);border-radius:50%;pointer-events:none;z-index:1;transform:translate(-50%,-50%);transition:left .08s ease-out,top .08s ease-out; }
+  nav { position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:1.5rem 3rem;border-bottom:1px solid transparent;transition:border-color .3s,background .3s; }
+  nav.scrolled { border-color:var(--border);background:rgba(5,5,7,.85);backdrop-filter:blur(20px); }
+  .nav-logo { font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;letter-spacing:-.02em;color:var(--text);text-decoration:none;display:flex;align-items:center;gap:8px; }
+  .nav-logo .dot { width:8px;height:8px;background:var(--accent);border-radius:50%;display:inline-block;animation:pulse-dot 2s ease-in-out infinite; }
+  @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.7)} }
+  .nav-links { display:flex;align-items:center;gap:2.5rem;list-style:none; }
+  .nav-links a { color:var(--muted);text-decoration:none;font-size:.85rem;font-weight:500;letter-spacing:.05em;text-transform:uppercase;transition:color .2s; }
+  .nav-links a:hover { color:var(--text); }
+  .nav-cta { background:var(--accent);color:#050507;font-family:'Syne',sans-serif;font-weight:700;font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;padding:.6rem 1.4rem;border:none;border-radius:4px;cursor:none;text-decoration:none;transition:background .2s,transform .15s; }
+  .nav-cta:hover { background:var(--accent2);transform:translateY(-1px); }
+  section { position:relative;z-index:2; }
+  #hero { min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8rem 2rem 4rem;overflow:hidden; }
+  .hero-eyebrow { display:inline-flex;align-items:center;gap:8px;font-family:'DM Mono',monospace;font-size:.72rem;font-weight:400;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);border:1px solid rgba(200,248,74,.25);padding:.4rem 1rem;border-radius:100px;margin-bottom:2.5rem;opacity:0;animation:fadeUp .8s .2s forwards; }
+  .eyebrow-dot { width:5px;height:5px;background:var(--accent);border-radius:50%;animation:pulse-dot 1.5s ease-in-out infinite; }
+  .hero-headline { font-size:clamp(4rem,10vw,9.5rem);font-weight:800;line-height:.9;letter-spacing:-.04em;margin-bottom:.2em;opacity:0;animation:fadeUp .9s .4s forwards; }
+  .hero-headline .italic-word { font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;color:var(--accent); }
+  .hero-sub { font-size:clamp(1rem,2vw,1.2rem);font-weight:400;color:var(--muted);max-width:480px;line-height:1.6;margin:1.8rem auto 3rem;opacity:0;animation:fadeUp .9s .6s forwards; }
+  .hero-actions { display:flex;align-items:center;gap:1rem;flex-wrap:wrap;justify-content:center;opacity:0;animation:fadeUp .9s .8s forwards; }
+  .btn-primary { background:var(--accent);color:#050507;font-family:'Syne',sans-serif;font-weight:700;font-size:.85rem;letter-spacing:.04em;padding:.85rem 2rem;border:none;border-radius:6px;cursor:none;text-decoration:none;transition:transform .15s,background .2s;display:inline-flex;align-items:center;gap:8px; }
+  .btn-primary:hover { background:var(--accent2);transform:translateY(-2px); }
+  .btn-secondary { background:transparent;color:var(--text);font-family:'Syne',sans-serif;font-weight:600;font-size:.85rem;letter-spacing:.04em;padding:.85rem 2rem;border:1px solid var(--border2);border-radius:6px;cursor:none;text-decoration:none;transition:border-color .2s,transform .15s; }
+  .btn-secondary:hover { border-color:rgba(255,255,255,.3);transform:translateY(-2px); }
+  .hero-visual { position:relative;width:100%;max-width:900px;margin:4rem auto 0;opacity:0;animation:fadeUp 1s 1s forwards; }
+  .frame-grid { display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:1.5rem;background:var(--bg2);border:1px solid var(--border);border-radius:16px; }
+  .frame-card { aspect-ratio:16/9;background:var(--bg3);border-radius:6px;border:1px solid var(--border);overflow:hidden;position:relative;transition:border-color .2s,transform .2s; }
+  .frame-card:hover { border-color:var(--accent);transform:scale(1.04);z-index:2; }
+  .frame-card.active { border-color:var(--accent);box-shadow:0 0 20px rgba(200,248,74,.2); }
+  .frame-card-inner { position:absolute;inset:0;display:flex;align-items:center;justify-content:center; }
+  .frame-bar { width:60%;height:3px;background:var(--border2);border-radius:2px;position:absolute;bottom:8px;left:50%;transform:translateX(-50%); }
+  .frame-bar-fill { height:100%;background:var(--accent);border-radius:2px;transition:width .4s; }
+  .frame-timestamp { position:absolute;top:4px;left:5px;font-family:'DM Mono',monospace;font-size:.5rem;color:var(--muted);letter-spacing:.05em; }
+  .frame-scan-line { position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:0;animation:scan 2.5s linear infinite; }
+  .frame-card.active .frame-scan-line { opacity:1; }
+  @keyframes scan { 0%{top:0%;opacity:1} 90%{top:100%;opacity:1} 100%{top:100%;opacity:0} }
+  .ticker-wrapper { overflow:hidden;white-space:nowrap;padding:1rem 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:4rem 0 0; }
+  .ticker-track { display:inline-flex;animation:ticker 20s linear infinite; }
+  .ticker-track:hover { animation-play-state:paused; }
+  .ticker-item { display:inline-flex;align-items:center;gap:1.2rem;padding:0 2.5rem;font-family:'DM Mono',monospace;font-size:.72rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase; }
+  .ticker-item .sep { width:4px;height:4px;background:var(--accent);border-radius:50%;flex-shrink:0; }
+  @keyframes ticker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  #how { padding:8rem 2rem;max-width:1200px;margin:0 auto; }
+  .section-label { font-family:'DM Mono',monospace;font-size:.7rem;color:var(--accent);text-transform:uppercase;letter-spacing:.2em;margin-bottom:1.2rem;display:flex;align-items:center;gap:10px; }
+  .section-label::before { content:'';display:inline-block;width:24px;height:1px;background:var(--accent); }
+  .section-title { font-size:clamp(2.2rem,5vw,4rem);font-weight:800;letter-spacing:-.03em;line-height:1;margin-bottom:1rem; }
+  .section-title .italic { font-family:'Instrument Serif',serif;font-style:italic;font-weight:400; }
+  .steps-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-top:4rem; }
+  .step-card { background:var(--bg);padding:2.5rem;position:relative;overflow:hidden;transition:background .3s; }
+  .step-card::before { content:'';position:absolute;inset:0;background:radial-gradient(circle at 0% 0%,rgba(200,248,74,.04) 0%,transparent 60%);opacity:0;transition:opacity .4s; }
+  .step-card:hover { background:var(--bg2); }
+  .step-card:hover::before { opacity:1; }
+  .step-num { font-family:'DM Mono',monospace;font-size:.65rem;color:var(--muted2);letter-spacing:.15em;margin-bottom:1.5rem; }
+  .step-icon { width:44px;height:44px;background:rgba(200,248,74,.08);border:1px solid rgba(200,248,74,.2);border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:1.5rem;font-size:1.2rem; }
+  .step-title { font-size:1.15rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.7rem; }
+  .step-desc { font-size:.9rem;color:var(--muted);line-height:1.65;font-weight:400; }
+  #demo { padding:8rem 2rem;background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border); }
+  .demo-inner { max-width:900px;margin:0 auto; }
+  .demo-header { text-align:center;margin-bottom:4rem; }
+  .demo-interface { background:var(--bg);border:1px solid var(--border2);border-radius:20px;overflow:hidden; }
+  .demo-topbar { display:flex;align-items:center;gap:8px;padding:1rem 1.5rem;border-bottom:1px solid var(--border);background:var(--bg3); }
+  .demo-dot { width:10px;height:10px;border-radius:50%; }
+  .demo-dot:nth-child(1){background:#ff5f57} .demo-dot:nth-child(2){background:#febc2e} .demo-dot:nth-child(3){background:#28c840}
+  .demo-url { flex:1;text-align:center;font-family:'DM Mono',monospace;font-size:.72rem;color:var(--muted); }
+  .demo-body { padding:2rem; }
+  .demo-url-input-row { display:flex;gap:10px;margin-bottom:1.5rem; }
+  .demo-input { flex:1;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:.75rem 1rem;color:var(--text);font-family:'DM Mono',monospace;font-size:.8rem;outline:none;transition:border-color .2s; }
+  .demo-input:focus { border-color:var(--accent); }
+  .demo-input::placeholder { color:var(--muted2); }
+  .demo-btn { background:var(--accent);color:#050507;border:none;border-radius:8px;padding:.75rem 1.4rem;font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;cursor:none;transition:background .2s;white-space:nowrap; }
+  .demo-btn:hover { background:var(--accent2); }
+  .demo-btn:disabled { opacity:.5;cursor:not-allowed; }
+  .demo-query-label { font-family:'DM Mono',monospace;font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.5rem; }
+  .demo-query-input { width:100%;background:var(--bg2);border:1px solid rgba(200,248,74,.3);border-radius:8px;padding:.85rem 1rem;color:var(--text);font-family:'Syne',sans-serif;font-size:.9rem;font-weight:500;outline:none;margin-bottom:1.5rem;transition:border-color .2s; }
+  .demo-query-input:focus { border-color:var(--accent); }
+  .demo-progress { background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1rem 1.2rem;margin-bottom:1.5rem;display:none; }
+  .demo-progress.active { display:block; }
+  .demo-progress-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:.7rem;font-family:'DM Mono',monospace;font-size:.72rem;color:var(--muted); }
+  .demo-progress-bar { height:3px;background:var(--border);border-radius:2px;overflow:hidden; }
+  .demo-progress-fill { height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width .3s ease; }
+  .demo-error { background:rgba(255,77,61,.1);border:1px solid rgba(255,77,61,.3);border-radius:8px;padding:1rem 1.2rem;margin-bottom:1.5rem;font-family:'DM Mono',monospace;font-size:.75rem;color:var(--red);display:none; }
+  .demo-error.active { display:block; }
+  .demo-results { gap:8px;display:none; }
+  .demo-results.active { display:grid;grid-template-columns:repeat(4,1fr); }
+  .demo-result-frame { aspect-ratio:16/9;background:var(--bg2);border:1px solid var(--border);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;cursor:none;transition:border-color .2s,transform .2s;text-decoration:none; }
+  .demo-result-frame:hover { border-color:var(--accent);transform:scale(1.03); }
+  .demo-result-frame img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
+  .demo-result-ts { position:absolute;bottom:0;left:0;right:0;text-align:center;font-family:'DM Mono',monospace;font-size:.6rem;color:var(--accent);background:rgba(5,5,7,.8);padding:3px 0; }
+  .demo-result-label { position:absolute;top:5px;left:6px;font-family:'DM Mono',monospace;font-size:.52rem;color:var(--muted2);letter-spacing:.05em;z-index:2;background:rgba(5,5,7,.6);padding:1px 4px;border-radius:3px; }
+  .match-badge { position:absolute;top:5px;right:5px;background:var(--accent);color:#050507;font-family:'DM Mono',monospace;font-size:.48rem;font-weight:500;padding:2px 5px;border-radius:3px;letter-spacing:.05em;z-index:2; }
+  .play-overlay { position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,5,7,.4);opacity:0;transition:opacity .2s;z-index:3; }
+  .demo-result-frame:hover .play-overlay { opacity:1; }
+  .play-overlay svg { filter:drop-shadow(0 0 8px rgba(200,248,74,.5)); }
+  #features { padding:8rem 2rem;max-width:1200px;margin:0 auto; }
+  .bento-grid { display:grid;grid-template-columns:repeat(12,1fr);gap:12px;margin-top:4rem; }
+  .bento-card { background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:2rem;position:relative;overflow:hidden;transition:border-color .3s; }
+  .bento-card:hover { border-color:var(--border2); }
+  .bento-card::after { content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(200,248,74,.04) 0%,transparent 50%);pointer-events:none;opacity:0;transition:opacity .4s; }
+  .bento-card:hover::after { opacity:1; }
+  .bento-1{grid-column:span 7} .bento-2{grid-column:span 5} .bento-3{grid-column:span 5} .bento-4{grid-column:span 7}
+  .bento-card-label { font-family:'DM Mono',monospace;font-size:.65rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.15em;margin-bottom:1rem; }
+  .bento-card-title { font-size:1.4rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.7rem;line-height:1.2; }
+  .bento-card-desc { font-size:.88rem;color:var(--muted);line-height:1.6;font-weight:400; }
+  .bento-visual { margin-top:1.5rem;height:120px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative; }
+  .waveform { display:flex;align-items:center;gap:3px;padding:1rem; }
+  .wave-bar { width:3px;background:var(--accent);border-radius:2px;opacity:.6;animation:wave-anim 1.2s ease-in-out infinite alternate; }
+  @keyframes wave-anim { 0%{height:6px;opacity:.3} 100%{height:40px;opacity:.9} }
+  .mini-timeline { width:100%;padding:0 1rem; }
+  .mini-tl-track { height:3px;background:var(--border);border-radius:2px;position:relative;margin-bottom:1rem; }
+  .mini-tl-fill { position:absolute;left:0;top:0;height:100%;width:65%;background:var(--accent);border-radius:2px; }
+  .mini-tl-markers { display:flex;gap:8px;flex-wrap:wrap; }
+  .mini-tl-marker { background:rgba(200,248,74,.1);border:1px solid rgba(200,248,74,.25);border-radius:4px;padding:3px 8px;font-family:'DM Mono',monospace;font-size:.6rem;color:var(--accent); }
+  #pricing { padding:8rem 2rem;background:var(--bg2);border-top:1px solid var(--border); }
+  .pricing-inner { max-width:1000px;margin:0 auto; }
+  .pricing-header { text-align:center;margin-bottom:4rem; }
+  .pricing-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:12px; }
+  .plan-card { background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:2.5rem 2rem;position:relative;transition:border-color .3s,transform .2s; }
+  .plan-card:hover { border-color:var(--border2);transform:translateY(-4px); }
+  .plan-card.featured { border-color:var(--accent);background:linear-gradient(160deg,rgba(200,248,74,.05) 0%,var(--bg) 60%); }
+  .plan-badge { position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:var(--accent);color:#050507;font-family:'DM Mono',monospace;font-size:.62rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;padding:4px 14px;border-radius:100px;white-space:nowrap; }
+  .plan-name { font-family:'DM Mono',monospace;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.15em;margin-bottom:1rem; }
+  .plan-price { font-size:3rem;font-weight:800;letter-spacing:-.05em;line-height:1;margin-bottom:.3rem; }
+  .plan-price sup { font-size:1.2rem;font-weight:600;vertical-align:top;margin-top:.6rem;display:inline-block; }
+  .plan-cycle { font-size:.8rem;color:var(--muted);margin-bottom:1.8rem;font-family:'DM Mono',monospace; }
+  .plan-divider { height:1px;background:var(--border);margin-bottom:1.5rem; }
+  .plan-features { list-style:none;margin-bottom:2rem; }
+  .plan-feature { display:flex;align-items:flex-start;gap:10px;padding:.4rem 0;font-size:.85rem;color:var(--muted);font-weight:400; }
+  .plan-feature .check { flex-shrink:0;width:16px;height:16px;background:rgba(200,248,74,.1);border:1px solid rgba(200,248,74,.3);border-radius:4px;display:flex;align-items:center;justify-content:center;margin-top:1px;font-size:.5rem;color:var(--accent); }
+  .plan-btn { width:100%;padding:.85rem;border-radius:8px;font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.03em;cursor:none;text-align:center;text-decoration:none;display:block;transition:all .2s; }
+  .plan-btn-outline { background:transparent;color:var(--text);border:1px solid var(--border2); }
+  .plan-btn-outline:hover { border-color:rgba(255,255,255,.3);transform:translateY(-2px); }
+  .plan-btn-solid { background:var(--accent);color:#050507;border:none; }
+  .plan-btn-solid:hover { background:var(--accent2);transform:translateY(-2px); }
+  footer { padding:3rem;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;position:relative;z-index:2; }
+  .footer-logo { font-family:'Syne',sans-serif;font-weight:800;font-size:1rem;letter-spacing:-.02em;color:var(--muted);text-decoration:none; }
+  .footer-copy { font-family:'DM Mono',monospace;font-size:.65rem;color:var(--muted2);letter-spacing:.08em; }
+  .footer-links { display:flex;gap:2rem;list-style:none; }
+  .footer-links a { font-family:'DM Mono',monospace;font-size:.68rem;color:var(--muted2);text-decoration:none;letter-spacing:.08em;text-transform:uppercase;transition:color .2s; }
+  .footer-links a:hover { color:var(--text); }
+  .reveal { opacity:0;transform:translateY(30px);transition:opacity .7s ease,transform .7s ease; }
+  .reveal.visible { opacity:1;transform:translateY(0); }
+  .reveal-delay-1{transition-delay:.1s} .reveal-delay-2{transition-delay:.2s} .reveal-delay-3{transition-delay:.3s}
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+  @media(max-width:768px){
+    nav{padding:1.2rem 1.5rem} .nav-links{display:none} #hero{padding:7rem 1.5rem 3rem}
+    .steps-grid{grid-template-columns:1fr} .bento-1,.bento-2,.bento-3,.bento-4{grid-column:span 12}
+    .pricing-grid{grid-template-columns:1fr} .frame-grid{grid-template-columns:repeat(3,1fr)}
+    .demo-results.active{grid-template-columns:repeat(2,1fr)} footer{flex-direction:column;text-align:center} .footer-links{justify-content:center}
+  }
+</style>
+</head>
+<body>
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+<div id="cursor-glow"></div>
+<div class="aurora">
+  <div class="aurora-blob"></div>
+  <div class="aurora-blob"></div>
+  <div class="aurora-blob"></div>
+</div>
+
+<nav id="nav">
+  <a href="#" class="nav-logo"><span class="dot"></span> FrameAgent</a>
+  <ul class="nav-links">
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#pricing">Pricing</a></li>
+    <li><a href="#demo">Try it</a></li>
+  </ul>
+  <a href="#demo" class="nav-cta">Try Free</a>
+</nav>
+
+<section id="hero">
+  <div class="hero-eyebrow"><span class="eyebrow-dot"></span> Frame-level AI visual search</div>
+  <h1 class="hero-headline">Agents<br>that <span class="italic-word">See</span></h1>
+  <p class="hero-sub">Point it at any YouTube video. Ask it anything. Get back the exact frames and timestamps — instantly.</p>
+  <div class="hero-actions">
+    <a href="#demo" class="btn-primary">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 4.5L9 7L5.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Try the Demo
+    </a>
+    <a href="#how" class="btn-secondary">See how it works →</a>
+  </div>
+  <div class="hero-visual">
+    <div class="frame-grid" id="frameGrid"></div>
+  </div>
+</section>
+
+<div class="ticker-wrapper">
+  <div class="ticker-track" id="tickerTrack"></div>
+</div>
+
+<section id="how">
+  <div class="section-label reveal">Process</div>
+  <h2 class="section-title reveal reveal-delay-1">Three steps.<br>Any <span class="italic">video</span>.</h2>
+  <div class="steps-grid">
+    <div class="step-card reveal reveal-delay-1">
+      <div class="step-num">01 — Input</div>
+      <div class="step-icon">🔗</div>
+      <h3 class="step-title">Paste a YouTube URL</h3>
+      <p class="step-desc">Drop in any public YouTube video link. We'll handle the rest — no downloads, no installs, no fuss.</p>
+    </div>
+    <div class="step-card reveal reveal-delay-2">
+      <div class="step-num">02 — Scan</div>
+      <div class="step-icon">👁</div>
+      <h3 class="step-title">AI scans every frame</h3>
+      <p class="step-desc">Our vision agent rips through every frame of the video, embedding each one into a semantic index you can search instantly.</p>
+    </div>
+    <div class="step-card reveal reveal-delay-3">
+      <div class="step-num">03 — Retrieve</div>
+      <div class="step-icon">⚡</div>
+      <h3 class="step-title">Ask in plain English</h3>
+      <p class="step-desc">Type any query — "moment he drops the bottle" or "slide showing Q3 revenue" — and get matching frames with exact timestamps.</p>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="demo-inner">
+    <div class="demo-header">
+      <div class="section-label reveal" style="justify-content:center;">Live Demo</div>
+      <h2 class="section-title reveal reveal-delay-1" style="text-align:center;">See it <span class="italic">work</span></h2>
+    </div>
+    <div class="demo-interface reveal reveal-delay-2">
+      <div class="demo-topbar">
+        <div class="demo-dot"></div><div class="demo-dot"></div><div class="demo-dot"></div>
+        <div class="demo-url">frameagent.ai — Visual Search Engine</div>
+      </div>
+      <div class="demo-body">
+        <div class="demo-url-input-row">
+          <input class="demo-input" id="videoUrl" type="text" placeholder="https://youtube.com/watch?v=...">
+          <button class="demo-btn" id="scanBtn" onclick="startScan()">Scan Video</button>
+        </div>
+        <div class="demo-error" id="demoError"></div>
+        <div class="demo-progress" id="demoProgress">
+          <div class="demo-progress-header">
+            <span id="progressLabel">Initialising…</span>
+            <span id="progressPct" style="color:var(--accent);font-family:'DM Mono',monospace;font-size:.72rem;">0%</span>
+          </div>
+          <div class="demo-progress-bar"><div class="demo-progress-fill" id="progressFill"></div></div>
+        </div>
+        <div id="querySection" style="display:none;">
+          <div class="demo-query-label">What are you looking for?</div>
+          <input class="demo-query-input" id="queryInput" type="text" placeholder='e.g. "moment they shake hands" or "revenue chart slide"'>
+          <button class="demo-btn" id="searchBtn" onclick="runSearch()" style="width:100%;margin-bottom:1.5rem;">Search Frames</button>
+        </div>
+        <div class="demo-results" id="demoResults"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="section-label reveal">Capabilities</div>
+  <h2 class="section-title reveal reveal-delay-1">Built for <span class="italic">precision</span></h2>
+  <div class="bento-grid">
+    <div class="bento-card bento-1 reveal reveal-delay-1">
+      <div class="bento-card-label">Core Search</div>
+      <h3 class="bento-card-title">Natural language frame retrieval</h3>
+      <p class="bento-card-desc">Describe what you saw, what someone wore, or what a slide said — we find it. Powered by CLIP multimodal embeddings.</p>
+      <div class="bento-visual">
+        <div style="width:100%;padding:1rem;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span style="background:rgba(200,248,74,.1);border:1px solid rgba(200,248,74,.25);border-radius:20px;padding:4px 12px;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--accent);">red dress scene</span>
+            <span style="background:rgba(77,158,255,.1);border:1px solid rgba(77,158,255,.25);border-radius:20px;padding:4px 12px;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--blue);">whiteboard diagram</span>
+            <span style="background:rgba(255,77,61,.1);border:1px solid rgba(255,77,61,.25);border-radius:20px;padding:4px 12px;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--red);">explosion moment</span>
+            <span style="background:rgba(200,248,74,.1);border:1px solid rgba(200,248,74,.25);border-radius:20px;padding:4px 12px;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--accent);">crowd reaction</span>
+            <span style="background:rgba(77,158,255,.1);border:1px solid rgba(77,158,255,.25);border-radius:20px;padding:4px 12px;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--blue);">product close-up</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bento-card bento-2 reveal reveal-delay-2">
+      <div class="bento-card-label">Timestamps</div>
+      <h3 class="bento-card-title">Precise to the second</h3>
+      <p class="bento-card-desc">Every result links directly to the exact moment in the YouTube video.</p>
+      <div class="bento-visual">
+        <div class="mini-timeline">
+          <div class="mini-tl-track"><div class="mini-tl-fill"></div></div>
+          <div class="mini-tl-markers">
+            <span class="mini-tl-marker">1:23</span><span class="mini-tl-marker">4:07</span><span class="mini-tl-marker">9:55</span><span class="mini-tl-marker">14:02</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bento-card bento-3 reveal reveal-delay-1">
+      <div class="bento-card-label">Speed</div>
+      <h3 class="bento-card-title">Results in under 2 seconds</h3>
+      <p class="bento-card-desc">Pre-indexed CLIP embeddings make search nearly instant after the one-time scan.</p>
+      <div class="bento-visual"><div class="waveform" id="waveform"></div></div>
+    </div>
+    <div class="bento-card bento-4 reveal reveal-delay-2">
+      <div class="bento-card-label">AI Vision</div>
+      <h3 class="bento-card-title">Powered by OpenAI CLIP — runs locally</h3>
+      <p class="bento-card-desc">No external AI API key needed. CLIP runs entirely on your machine, embedding every frame into a 512-dimensional semantic space for lightning-fast retrieval.</p>
+      <div class="bento-visual" style="display:flex;align-items:center;justify-content:center;gap:1rem;">
+        <div style="background:var(--bg);border:1px solid var(--border2);border-radius:8px;padding:.8rem 1.2rem;font-family:'DM Mono',monospace;font-size:.7rem;color:var(--accent);">CLIP ViT-B/32</div>
+        <div style="color:var(--muted2);font-size:.8rem;">→</div>
+        <div style="background:var(--bg);border:1px solid var(--border2);border-radius:8px;padding:.8rem 1.2rem;font-family:'DM Mono',monospace;font-size:.7rem;color:var(--blue);">512-dim vectors</div>
+        <div style="color:var(--muted2);font-size:.8rem;">→</div>
+        <div style="background:var(--bg);border:1px solid var(--border2);border-radius:8px;padding:.8rem 1.2rem;font-family:'DM Mono',monospace;font-size:.7rem;color:var(--muted);">cosine search</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing">
+  <div class="pricing-inner">
+    <div class="pricing-header">
+      <div class="section-label reveal" style="justify-content:center;">Pricing</div>
+      <h2 class="section-title reveal reveal-delay-1" style="text-align:center;">Simple, <span class="italic">honest</span> plans</h2>
+    </div>
+    <div class="pricing-grid">
+      <div class="plan-card reveal reveal-delay-1">
+        <div class="plan-name">Free</div>
+        <div class="plan-price"><sup>$</sup>0</div>
+        <div class="plan-cycle">/ forever</div>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li class="plan-feature"><span class="check">✓</span> 5 video scans / month</li>
+          <li class="plan-feature"><span class="check">✓</span> Up to 10 min videos</li>
+          <li class="plan-feature"><span class="check">✓</span> 20 searches / scan</li>
+          <li class="plan-feature"><span class="check">✓</span> Frame downloads</li>
+        </ul>
+        <a href="#demo" class="plan-btn plan-btn-outline">Start free</a>
+      </div>
+      <div class="plan-card featured reveal reveal-delay-2">
+        <div class="plan-badge">Most popular</div>
+        <div class="plan-name">Pro</div>
+        <div class="plan-price"><sup>$</sup>29</div>
+        <div class="plan-cycle">/ month</div>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li class="plan-feature"><span class="check">✓</span> Unlimited scans</li>
+          <li class="plan-feature"><span class="check">✓</span> Videos up to 3 hours</li>
+          <li class="plan-feature"><span class="check">✓</span> Unlimited searches</li>
+          <li class="plan-feature"><span class="check">✓</span> JSON &amp; CSV export</li>
+          <li class="plan-feature"><span class="check">✓</span> API access</li>
+          <li class="plan-feature"><span class="check">✓</span> Priority processing</li>
+        </ul>
+        <a href="#demo" class="plan-btn plan-btn-solid">Get started</a>
+      </div>
+      <div class="plan-card reveal reveal-delay-3">
+        <div class="plan-name">Team</div>
+        <div class="plan-price"><sup>$</sup>99</div>
+        <div class="plan-cycle">/ month · up to 10 seats</div>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li class="plan-feature"><span class="check">✓</span> Everything in Pro</li>
+          <li class="plan-feature"><span class="check">✓</span> Shared video library</li>
+          <li class="plan-feature"><span class="check">✓</span> Team search history</li>
+          <li class="plan-feature"><span class="check">✓</span> Dedicated support</li>
+          <li class="plan-feature"><span class="check">✓</span> SSO / SAML</li>
+        </ul>
+        <a href="#demo" class="plan-btn plan-btn-outline">Talk to us</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <a href="#" class="footer-logo">FrameAgent</a>
+  <ul class="footer-links">
+    <li><a href="#">Docs</a></li><li><a href="#">API</a></li><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li>
+  </ul>
+  <div class="footer-copy">© 2026 FrameAgent. All rights reserved.</div>
+</footer>
+
+<script>
+const API_BASE = 'http://localhost:8000';
+
+/* --- CURSOR --- */
+const cursor = document.getElementById('cursor');
+const ring   = document.getElementById('cursor-ring');
+const glow   = document.getElementById('cursor-glow');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove', e => {
+  mx=e.clientX; my=e.clientY;
+  cursor.style.left=mx+'px'; cursor.style.top=my+'px';
+  glow.style.left=mx+'px';   glow.style.top=my+'px';
+});
+(function animateRing(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(animateRing)})();
+document.querySelectorAll('a,button,.frame-card,.step-card,.bento-card,.plan-card,.demo-result-frame').forEach(el=>{
+  el.addEventListener('mouseenter',()=>document.body.classList.add('hovering'));
+  el.addEventListener('mouseleave',()=>document.body.classList.remove('hovering'));
+});
+
+/* --- NAV SCROLL --- */
+const nav=document.getElementById('nav');
+window.addEventListener('scroll',()=>nav.classList.toggle('scrolled',window.scrollY>30));
+
+/* --- FRAME GRID (hero decoration) --- */
+const grid=document.getElementById('frameGrid');
+const tss=['0:04','0:11','0:23','0:37','0:52','1:08','1:19','1:35','1:51','2:03'];
+const icons=['🎬','👤','🌆','🎵','💡','📊','🗺','🔍','⚡','🎯'];
+tss.forEach((ts,i)=>{
+  const c=document.createElement('div');
+  c.className='frame-card';
+  c.innerHTML=`<div class="frame-scan-line"></div><div class="frame-card-inner"><span style="font-size:1.4rem;opacity:.35">${icons[i]}</span></div><div class="frame-timestamp">${ts}</div><div class="frame-bar"><div class="frame-bar-fill" style="width:${20+Math.random()*75}%"></div></div>`;
+  grid.appendChild(c);
+});
+let activeIdx=0;
+function cycleActive(){
+  document.querySelectorAll('.frame-card').forEach(c=>c.classList.remove('active'));
+  const cards=document.querySelectorAll('.frame-card');
+  if(cards[activeIdx])cards[activeIdx].classList.add('active');
+  activeIdx=(activeIdx+1)%cards.length;
+}
+cycleActive();setInterval(cycleActive,900);
+
+/* --- TICKER --- */
+const track=document.getElementById('tickerTrack');
+const items=['Frame-level search','CLIP embeddings','Millisecond timestamps','YouTube native','Any video length','Local AI','No API key needed','AI vision agents','Scene detection','Open source'];
+const html=items.map(t=>`<span class="ticker-item">${t}<span class="sep"></span></span>`).join('');
+track.innerHTML=html+html;
+
+/* --- SCROLL REVEAL --- */
+const io=new IntersectionObserver(entries=>{entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('visible')});},{threshold:.12});
+document.querySelectorAll('.reveal').forEach(r=>io.observe(r));
+
+/* --- BENTO PARALLAX --- */
+document.querySelectorAll('.bento-card').forEach(card=>{
+  card.addEventListener('mousemove',e=>{
+    const r=card.getBoundingClientRect();
+    card.style.setProperty('--mx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
+    card.style.setProperty('--my',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
+  });
+});
+
+/* --- WAVEFORM --- */
+const wf=document.getElementById('waveform');
+for(let i=0;i<28;i++){const b=document.createElement('div');b.className='wave-bar';b.style.animationDelay=(Math.random()*1.2)+'s';b.style.animationDuration=(.8+Math.random()*.8)+'s';b.style.height=(6+Math.random()*30)+'px';wf.appendChild(b);}
+
+/* ===================== REAL API LOGIC ===================== */
+let currentVideoId = null;
+
+function showError(msg) {
+  const el=document.getElementById('demoError');
+  el.textContent=msg; el.classList.add('active');
+}
+function hideError() {
+  document.getElementById('demoError').classList.remove('active');
+}
+
+function startScan() {
+  const url = document.getElementById('videoUrl').value.trim();
+  if (!url) { showError('Please enter a YouTube URL.'); return; }
+  hideError();
+
+  const prog   = document.getElementById('demoProgress');
+  const fill   = document.getElementById('progressFill');
+  const label  = document.getElementById('progressLabel');
+  const pct    = document.getElementById('progressPct');
+  const qs     = document.getElementById('querySection');
+  const results= document.getElementById('demoResults');
+  const scanBtn= document.getElementById('scanBtn');
+
+  prog.classList.add('active');
+  results.classList.remove('active');
+  results.innerHTML = '';
+  qs.style.display  = 'none';
+  scanBtn.disabled  = true;
+  currentVideoId    = null;
+
+  // Use fetch with SSE manually (EventSource doesn't support POST)
+  fetch(`${API_BASE}/scan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  }).then(res => {
+    if (!res.ok) { res.json().then(d=>showError(d.detail||'Server error')); scanBtn.disabled=false; return; }
+    const reader = res.body.getReader();
+    const decoder= new TextDecoder();
+    let buffer   = '';
+
+    function pump() {
+      reader.read().then(({ done, value }) => {
+        if (done) { scanBtn.disabled=false; return; }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // keep incomplete line
+
+        lines.forEach(line => {
+          if (!line.startsWith('data: ')) return;
+          try {
+            const d = JSON.parse(line.slice(6));
+            label.textContent  = d.label || d.stage;
+            pct.textContent    = d.pct + '%';
+            fill.style.width   = d.pct + '%';
+
+            if (d.stage === 'done') {
+              currentVideoId = d.video_id;
+              qs.style.display = 'block';
+              scanBtn.disabled = false;
+            } else if (d.stage === 'error') {
+              showError(d.label);
+              prog.classList.remove('active');
+              scanBtn.disabled = false;
+            }
+          } catch(e) {}
+        });
+        pump();
+      });
+    }
+    pump();
+  }).catch(err => {
+    showError('Cannot reach backend. Is the server running on port 8000?');
+    scanBtn.disabled = false;
+  });
+}
+
+function runSearch() {
+  const query = document.getElementById('queryInput').value.trim();
+  if (!query)         { showError('Enter a search query first.'); return; }
+  if (!currentVideoId){ showError('Please scan a video first.'); return; }
+  hideError();
+
+  const results  = document.getElementById('demoResults');
+  const searchBtn= document.getElementById('searchBtn');
+  results.innerHTML = '';
+  results.classList.remove('active');
+  searchBtn.disabled = true;
+
+  fetch(`${API_BASE}/search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ video_id: currentVideoId, query, top_k: 8 }),
+  })
+  .then(r => r.json())
+  .then(data => {
+    searchBtn.disabled = false;
+    if (data.detail) { showError(data.detail); return; }
+
+    results.classList.add('active');
+    (data.results || []).forEach((r, i) => {
+      const tsInt = Math.floor(r.timestamp_sec);
+      // Build a YouTube deep-link (best-effort; works if user pasted a watch?v= URL)
+      let ytUrl = '#';
+      try {
+        const inputUrl = document.getElementById('videoUrl').value.trim();
+        const u = new URL(inputUrl);
+        const vid = u.searchParams.get('v');
+        if (vid) ytUrl = `https://www.youtube.com/watch?v=${vid}&t=${tsInt}s`;
+      } catch(e) {}
+
+      const frame = document.createElement('a');
+      frame.className = 'demo-result-frame';
+      frame.href      = ytUrl;
+      frame.target    = '_blank';
+      frame.rel       = 'noopener noreferrer';
+      frame.style.opacity   = '0';
+      frame.style.transform = 'translateY(12px)';
+      frame.innerHTML = `
+        <img src="${API_BASE}${r.frame_url}" alt="Frame at ${r.timestamp_fmt}" loading="lazy">
+        <div class="demo-result-label">Frame ${String(i+1).padStart(3,'0')}</div>
+        <div class="match-badge">${Math.round(r.score*100)}%</div>
+        <div class="demo-result-ts">${r.timestamp_fmt}</div>
+        <div class="play-overlay">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="13" fill="rgba(200,248,74,0.15)" stroke="#c8f84a" stroke-width="1.5"/>
+            <path d="M11 9.5L19 14L11 18.5V9.5Z" fill="#c8f84a"/>
+          </svg>
+        </div>`;
+      results.appendChild(frame);
+
+      // Re-register hover listeners for cursor effect
+      frame.addEventListener('mouseenter',()=>document.body.classList.add('hovering'));
+      frame.addEventListener('mouseleave',()=>document.body.classList.remove('hovering'));
+
+      setTimeout(()=>{
+        frame.style.transition='opacity .4s,transform .4s';
+        frame.style.opacity='1';
+        frame.style.transform='translateY(0)';
+      }, 80*i);
+    });
+
+    if (!data.results || data.results.length === 0) {
+      results.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-family:\'DM Mono\',monospace;font-size:.75rem;color:var(--muted);padding:2rem;">No matching frames found. Try a different query.</div>';
+    }
+  })
+  .catch(()=>{
+    searchBtn.disabled=false;
+    showError('Search failed. Is the backend running?');
+  });
+}
+
+document.getElementById('queryInput')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') runSearch();
+});
+</script>
+</body>
+</html>

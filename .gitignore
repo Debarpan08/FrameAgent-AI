@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+.venv/
+
+# Extracted frames (can be large)
+backend/frames/
+
+# Downloaded videos
+*.mp4
+*.webm
+*.mkv
+
+# CLIP model cache
+~/.cache/clip/

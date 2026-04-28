@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+yt-dlp
+opencv-python-headless
+ftfy
+regex
+tqdm
+torch
+torchvision
+Pillow
+numpy
+python-multipart
+git+https://github.com/openai/CLIP.git
